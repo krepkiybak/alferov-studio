@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
 import { normalizePhone, normalizeTelegram, prepareOrder, formatPhone } from '../dist/order.js';
-import { products } from '../dist/catalog.js';
+import { products, formatPrice, getProductSizes } from '../dist/catalog.js';
 import { printFormats, getPrintPreview, formatCentimetres } from '../dist/print-guide.js';
 import { keepShortWords } from '../dist/typography.js';
 import { applicationMethods } from '../dist/methods.js';
@@ -91,17 +91,23 @@ test('Telegram handles and profile links normalize without allowing arbitrary de
 
 test('Every product produces an encoded order for Igor with the selected item, size, contacts and price', () => {
   for (const product of products) {
-    const result = prepareOrder({ productId: product.id, size: 'XL', phone: '89991234567', telegram: '@test_person', comment: 'Подарок & размер?' });
+    const size = getProductSizes(product).at(-2);
+    const result = prepareOrder({ productId: product.id, size, phone: '89991234567', telegram: '@test_person', comment: 'Подарок & размер?' });
     const url = new URL(result.url);
     assert.equal(url.origin, 'https://t.me');
     assert.equal(url.pathname, '/ig_alferov');
     assert.equal(url.searchParams.get('text'), result.text);
     assert.ok(result.text.includes(product.name));
     assert.ok(result.text.includes(product.color));
-    assert.ok(result.text.includes('Размер: XL'));
+    assert.ok(result.text.includes(`Размер: ${size || 'уточнить'}`));
     assert.ok(result.text.includes('+79991234567'));
     assert.ok(result.text.includes('@test_person'));
-    assert.ok(result.text.includes('1 990'));
+    if (product.price === null) {
+      assert.match(result.text, /Цена: по запросу/);
+      assert.doesNotMatch(result.text, /Итого:|₽/);
+    } else {
+      assert.ok(result.text.includes(formatPrice(product.price)));
+    }
     assert.ok(result.text.includes('Подарок & размер?'));
   }
 });
@@ -129,6 +135,6 @@ test('Orders include the selected quantity, unit price and correct total', () =>
 test('All local HTML assets and product photos exist', async () => {
   const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
   const references = [...html.matchAll(/(?:href|src)="([^"#:]+)"/g)].map((match) => match[1]);
-  const productImages = products.flatMap(product => [product.image, product.detailImage].filter(Boolean));
+  const productImages = products.flatMap(product => product.photos.map(photo => photo.src).filter(Boolean));
   await Promise.all([...references, ...productImages].map((relative) => access(new URL(`../dist/${relative}`, import.meta.url))));
 });

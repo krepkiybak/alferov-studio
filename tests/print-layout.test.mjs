@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createPrintSheetSvg } from '../dist/print-sheet.js';
 import { createAdditionalPrintArea, createPresetPrintArea, constrainPrintArea, resizePrintAreaAroundCenter, resizePrintAreaFromCorner, isPrintAreaAllowed, getCustomPrintLayout, getNearestPrintFormat, toSvgPrintArea } from '../dist/print-layout.js';
 import { prepareProjectRequest } from '../dist/project.js';
 
@@ -112,4 +113,11 @@ test('One Telegram request includes every print on both sides with matching numb
   assert.match(backText, /7 см правее середины футболки\. От верха: 25 см/);
   assert.doesNotMatch(result.text, /прямоугольник|круг|овал|rectangle|circle|ellipse/i);
   assert.equal(new URL(result.url).searchParams.get('text'), result.text);
+});
+test('A two-sided placement sheet carries a separate photo for each marked side', () => {
+  const front = { ...createPresetPrintArea('A6', 'front'), artwork: { src: 'data:image/png;base64,front', width: 900, height: 1300 } };
+  const back = { ...createPresetPrintArea('A5', 'back', 'portrait', 'ellipse'), artwork: { src: 'data:image/png;base64,back', width: 1748, height: 2480 } };
+  const sheet = createPrintSheetSvg([front, back]);
+  assert.match(sheet, /id="front-photo-0"[^>]+preserveAspectRatio="xMidYMid meet"[^>]+href="data:image\/png;base64,front"/);
+  assert.match(sheet, /id="back-photo-0"[^>]+preserveAspectRatio="xMidYMid slice"[^>]+href="data:image\/png;base64,back"/);
 });
