@@ -1,35 +1,41 @@
-import { products, studio, formatPrice } from './catalog.js?v=20261111-cat1';
-import { prepareOrder, normalizePhone, normalizeTelegram } from './order.js?v=20261111-cat1';
-import { initPrintGuide } from './print-guide.js?v=20261105-layout1';
+import { products, studio, formatPrice, getProductSizes } from './catalog.js?v=20261212-print1';
+import { prepareOrder, normalizePhone, normalizeTelegram } from './order.js?v=20261212-print1';
+import { initPrintGuide } from './print-guide.js?v=20261212-print1';
 import { startTypography } from './typography.js';
 import { bindPhoneInput } from './phone-input.js';
-import { initProjectForm } from './project-form.js?v=20261106-feedback1';
+import { initProjectForm } from './project-form.js?v=20261212-print1';
 
 const $ = (selector) => document.querySelector(selector);
 const dialog = $('#product-dialog');
 const lightbox = $('#image-dialog');
+const galleryMain = $('#gallery-main');
+const galleryImage = $('#product-image');
+const galleryThumbs = $('#gallery-thumbs');
+const sizeOptions = $('#size-options');
+const photoAlt = (product, label) => `${product.type} «${product.name}». ${label}`;
 let selectedProduct;
 let selectedSize = '';
 let selectedQuantity = 1;
 let lastTrigger;
 
-const productCount = String(products.length).padStart(2, '0');
-$('#catalog-count').textContent = productCount;
-$('#product-grid').innerHTML = products.map((product, index) => `
+$('#catalog-count').textContent = products.length;
+$('#product-grid').innerHTML = products.map((product) => {
+  const cover = product.photos[0];
+  const sizes = getProductSizes(product);
+  return `
   <article class="product-card">
-    <button type="button" class="product-card-image" data-product="${product.id}" aria-label="Посмотреть ${product.name}, ${product.color.toLowerCase()} цвет">
-      <span class="product-number">${String(index + 1).padStart(2, '0')} / ${productCount}</span>
-      <img src="${product.image}" alt="Футболка ${product.name}, ${product.color.toLowerCase()} цвет" width="${product.imageWidth}" height="${product.imageHeight}" loading="lazy">
-      <span class="product-view-label">Рассмотреть поближе <span aria-hidden="true">↗</span></span>
+    <button type="button" class="product-card-image" data-product="${product.id}" aria-label="Посмотреть ${product.name}">
+      <img src="${cover.src}" alt="${photoAlt(product, cover.label)}" width="${cover.width}" height="${cover.height}" loading="lazy">
+      <span class="product-view-label">Смотреть фото</span>
     </button>
     <div class="product-card-text">
       <div class="product-title-row"><h3><button type="button" data-product="${product.id}">${product.name}</button></h3><span class="product-card-price">${formatPrice(product.price)}</span></div>
-      <div class="color-row"><span class="color-dot" style="background:${product.colorHex}" aria-hidden="true"></span>${product.color}</div>
-      <div class="product-card-bottom"><span class="product-sizes">${studio.sizes.join(' · ')}</span><button class="product-order-link" type="button" data-product="${product.id}">Выбрать <span aria-hidden="true">↗</span></button></div>
+      <div class="color-row"><span class="color-dot" style="background:${product.colorHex}" aria-hidden="true"></span>${product.type} · ${product.color.toLowerCase()}</div>
+      <div class="product-card-bottom"><span class="product-sizes">${sizes.length ? sizes.join(' · ') : 'Размер по запросу'}</span><button class="product-order-link" type="button" data-product="${product.id}">Выбрать <span aria-hidden="true">↗</span></button></div>
     </div>
-  </article>`).join('');
+  </article>`;
+}).join('');
 
-$('#size-options').innerHTML = studio.sizes.map((size) => `<button class="size-button" type="button" data-size="${size}" aria-pressed="false">${size}</button>`).join('');
 $('#quantity').max = String(studio.maxQuantity);
 
 function validQuantity(quantity) {
@@ -38,7 +44,9 @@ function validQuantity(quantity) {
 function updateQuantity() {
   selectedQuantity = Number($('#quantity').value);
   const valid = validQuantity(selectedQuantity);
-  $('#product-total').textContent = valid ? formatPrice(selectedProduct.price * selectedQuantity) : '...';
+  if (selectedProduct.price !== null) {
+    $('#product-total').textContent = valid ? formatPrice(selectedProduct.price * selectedQuantity) : '...';
+  }
   $('#quantity-decrease').disabled = valid && selectedQuantity === 1;
   $('#quantity-increase').disabled = valid && selectedQuantity === studio.maxQuantity;
   $('#quantity-error').textContent = '';
@@ -64,17 +72,18 @@ function setStep(step) {
 $('#order-step .order-title').id = 'order-heading';
 $('#ready-step h2').id = 'ready-heading';
 
-function setGallery(view) {
-  const detail = view === 'detail';
-  const separateImage = detail && selectedProduct.detailImage;
-  $('#gallery-main').classList.toggle('detail', detail && !separateImage);
-  $('#product-image').src = separateImage || selectedProduct.image;
-  $('#product-image').width = selectedProduct.imageWidth;
-  $('#product-image').height = selectedProduct.imageHeight;
-  $('#gallery-label').textContent = detail ? 'ДЕТАЛЬ ПРИНТА' : 'ОБЩИЙ ВИД';
-  $('#product-image').alt = detail ? `Принт крупно: ${selectedProduct.name}` : `Футболка ${selectedProduct.name}, ${selectedProduct.color.toLowerCase()} цвет`;
-  document.querySelectorAll('[data-view]').forEach((button) => {
-    const active = button.dataset.view === view;
+function setGallery(index) {
+  const photo = { ...selectedProduct.photos[0], ...selectedProduct.photos[index] };
+  galleryMain.classList.toggle('detail', Boolean(photo.zoom));
+  galleryMain.style.setProperty('--detail-position', photo.position || 'center');
+  galleryMain.style.setProperty('--detail-scale', photo.zoom || 1);
+  galleryImage.src = photo.src;
+  galleryImage.width = photo.width;
+  galleryImage.height = photo.height;
+  galleryImage.alt = photoAlt(selectedProduct, photo.label);
+  $('#gallery-label').textContent = photo.label;
+  galleryThumbs.querySelectorAll('[data-view]').forEach((button) => {
+    const active = Number(button.dataset.view) === index;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
@@ -93,15 +102,23 @@ function openProduct(id, trigger) {
   dot.style.background = selectedProduct.colorHex;
   dot.setAttribute('aria-hidden', 'true');
   $('#product-color').append(dot, selectedProduct.color);
-  $('#product-price').textContent = `${formatPrice(selectedProduct.price)} / шт.`;
+  const quoteOnly = selectedProduct.price === null;
+  $('#product-price').textContent = quoteOnly ? formatPrice(null) : `${formatPrice(selectedProduct.price)} / шт.`;
+  $('#purchase-total').hidden = quoteOnly;
+  $('#start-order-label').textContent = quoteOnly ? 'Запросить цену' : 'Заказать футболку';
   setQuantity(1);
   $('#product-description').textContent = selectedProduct.description;
-  $('[data-view="full"] img').src = selectedProduct.image;
-  $('[data-view="detail"] img').src = selectedProduct.detailImage || selectedProduct.image;
-  $('.gallery-column').classList.toggle('has-detail-image', Boolean(selectedProduct.detailImage));
-  $('.gallery-column').style.setProperty('--detail-position', selectedProduct.detailPosition || '50% 40%');
-  $('.gallery-column').style.setProperty('--detail-scale', selectedProduct.detailScale || 1);
-  document.querySelectorAll('[data-size]').forEach((button) => button.setAttribute('aria-pressed', 'false'));
+  const cover = selectedProduct.photos[0];
+  galleryThumbs.style.setProperty('--photo-count', selectedProduct.photos.length);
+  galleryThumbs.innerHTML = selectedProduct.photos.map((photo, index) => `
+    <button class="gallery-thumb" type="button" data-view="${index}" aria-pressed="false">
+      <span class="gallery-thumb-preview"><img src="${photo.src || cover.src}" alt="" style="--detail-scale:${photo.zoom || 1};--detail-position:${photo.position || 'center'}"></span>
+      <span>${photo.label}</span>
+    </button>`).join('');
+  const sizes = getProductSizes(selectedProduct);
+  $('#product-size-choice').hidden = sizes.length === 0;
+  $('#product-size-inquiry').hidden = sizes.length > 0;
+  sizeOptions.innerHTML = sizes.map((size) => `<button class="size-button" type="button" data-size="${size}" aria-pressed="false">${size}</button>`).join('');
   $('#size-error').textContent = '';
   $('#size-help').hidden = true;
   $('#size-help-toggle').setAttribute('aria-expanded', 'false');
@@ -111,7 +128,7 @@ function openProduct(id, trigger) {
   $('#order-message').value = '';
   $('#send-telegram').href = `https://t.me/${studio.telegram}`;
   $('.message-fallback').open = false;
-  setGallery('full');
+  setGallery(0);
   setStep('product');
   document.body.classList.add('modal-open');
   dialog.showModal();
@@ -123,24 +140,28 @@ document.addEventListener('click', (event) => {
   if (trigger) openProduct(trigger.dataset.product, trigger);
 });
 
-document.querySelectorAll('[data-size]').forEach((button) => button.addEventListener('click', () => {
+sizeOptions.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-size]');
+  if (!button) return;
   selectedSize = button.dataset.size;
-  document.querySelectorAll('[data-size]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
+  sizeOptions.querySelectorAll('[data-size]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
   $('#size-error').textContent = '';
-}));
+});
 
-document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => setGallery(button.dataset.view)));
+galleryThumbs.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-view]');
+  if (button) setGallery(Number(button.dataset.view));
+});
 $('#size-help-toggle').addEventListener('click', () => {
   const open = $('#size-help').hidden;
   $('#size-help').hidden = !open;
   $('#size-help-toggle').setAttribute('aria-expanded', String(open));
 });
 $('#gallery-expand').addEventListener('click', () => {
-  const currentPhoto = $('#product-image');
-  $('#lightbox-image').src = currentPhoto.src;
-  $('#lightbox-image').alt = currentPhoto.alt;
-  lightbox.setAttribute('aria-label', currentPhoto.alt);
-  lightbox.querySelector('p').textContent = currentPhoto.alt;
+  $('#lightbox-image').src = galleryImage.src;
+  $('#lightbox-image').alt = galleryImage.alt;
+  lightbox.setAttribute('aria-label', galleryImage.alt);
+  lightbox.querySelector('p').textContent = galleryImage.alt;
   lightbox.showModal();
 });
 
@@ -162,7 +183,7 @@ dialog.addEventListener('close', () => {
 });
 
 $('#start-order').addEventListener('click', () => {
-  if (!selectedSize) {
+  if (getProductSizes(selectedProduct).length && !selectedSize) {
     $('#size-error').textContent = 'Выберите размер, чтобы продолжить.';
     $('.size-button').focus({ preventScroll: true });
     return;
@@ -176,9 +197,11 @@ $('#start-order').addEventListener('click', () => {
   const strong = document.createElement('strong');
   strong.textContent = selectedProduct.name;
   const details = document.createElement('span');
-  details.textContent = `${selectedProduct.color} · ${selectedSize} · ${selectedQuantity} шт.`;
+  details.textContent = `${selectedProduct.color} · ${selectedSize || 'Размер уточним'} · ${selectedQuantity} шт.`;
   const total = document.createElement('span');
-  total.textContent = `${formatPrice(selectedProduct.price)} × ${selectedQuantity} = ${formatPrice(selectedProduct.price * selectedQuantity)}`;
+  total.textContent = selectedProduct.price === null
+    ? formatPrice(null)
+    : `${formatPrice(selectedProduct.price)} × ${selectedQuantity} = ${formatPrice(selectedProduct.price * selectedQuantity)}`;
   $('#order-summary').replaceChildren(strong, details, total);
   setStep('order');
   $('#phone').focus({ preventScroll: true });

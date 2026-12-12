@@ -16,7 +16,8 @@ import {
   resizePrintAreaFromCorner,
   shirtOutline,
 } from './print-layout.js?v=20261105-layout1';
-import { createPrintSheetSvg, printAreaGraphic, printSheetSource } from './print-sheet.js?v=20261105-layout1';
+import { createPrintSheetSvg, printAreaGraphic, printPhotoGraphic, printSheetSource } from './print-sheet.js?v=20261212-print1';
+import { loadPrintPhoto } from './print-photo.js?v=20261212-print1';
 
 export { printFormats, getPrintPreview, formatCentimetres } from './print-layout.js?v=20261105-layout1';
 
@@ -32,6 +33,8 @@ export function initPrintGuide(root = document) {
   let side = 'front';
   let methodId = '';
   let drag = null;
+  let pendingPhoto = null;
+  let photoError = '';
 
   const currentSide = () => sides[side];
   const activeArea = () => currentSide().areas[currentSide().active];
@@ -42,6 +45,10 @@ export function initPrintGuide(root = document) {
   const removeButton = $('#print-remove');
   const status = $('.print-selection');
   const hit = $('#print-area-hit');
+  const photoInput = $('#print-photo-input');
+  const choosePhoto = $('#print-choose-photo');
+  const removePhoto = $('#print-remove-photo');
+  const photoStatus = $('#print-upload-status');
 
   function setAttributes(element, attributes) {
     for (const [name, value] of Object.entries(attributes)) {
@@ -77,9 +84,16 @@ export function initPrintGuide(root = document) {
     const h = formatCentimetres(area.heightMm);
     const centerX = x + width / 2;
     const centerY = y + height / 2;
+    const badgeY = area.artwork ? y + height + 13 : centerY;
     const rectangle = area.shape === 'rectangle';
 
-    setAttributes($('#print-area'), { ...printShapeAttributes(area), fill: color, stroke: color });
+    const shapeBounds = printShapeAttributes(area);
+    setAttributes($('#print-area'), { ...shapeBounds, fill: color, stroke: color });
+    $('#print-area').classList.toggle('has-photo', Boolean(area.artwork));
+    if (area.artwork) {
+      setAttributes($(`#stage-photo-${number}`), { x, y, width, height });
+      setAttributes($(`#stage-photo-${number}-clip rect`), shapeBounds);
+    }
     setAttributes(hit, {
       x: x - 6,
       y: y - 6,
@@ -89,8 +103,8 @@ export function initPrintGuide(root = document) {
       ry: rectangle ? 0 : height / 2 + 6,
     });
     hit.setAttribute('aria-label', `Принт ${number}, ${w} на ${h} сантиметров. Перемещайте стрелками.`);
-    setAttributes($('#print-area-badge'), { cx: centerX, cy: centerY, fill: color });
-    setAttributes($('#print-area-label'), { x: centerX, y: centerY + 5 });
+    setAttributes($('#print-area-badge'), { cx: centerX, cy: badgeY, fill: color });
+    setAttributes($('#print-area-label'), { x: centerX, y: badgeY + 5 });
     $('#print-area-label').textContent = number;
     setAttributes($('#print-width-line'), { x1: x, x2: x + width, y1: y - 17, y2: y - 17 });
     setAttributes($('#print-width-label'), { x: centerX, y: y - 25 });
@@ -166,6 +180,7 @@ export function initPrintGuide(root = document) {
       button.textContent = `Принт ${index + 1}`;
       return button;
     }));
+    $('#print-photos').innerHTML = areas.map((area, index) => printPhotoGraphic(area, `stage-photo-${index + 1}`)).join('');
     $('#print-other-areas').innerHTML = areas.map((area, index) => index === active ? '' :
       `<g data-pick-print="${index}" class="print-inactive-area">${printAreaGraphic(area, index)}</g>`).join('');
     addButton.textContent = hasPrint ? '+ Дополнительный принт' : '+ Добавить принт';
@@ -177,21 +192,87 @@ export function initPrintGuide(root = document) {
     for (const control of root.querySelectorAll('[data-print-active]')) {
       control.toggleAttribute('hidden', !hasPrint);
     }
+    renderPhotoStatus();
     renderArea();
     renderSheet();
   }
 
   function commit(next) {
-    const { areas, active } = currentSide();
-    areas[active] = next;
+    // Keep the same area object so an image being decoded stays tied to its target.
+    Object.assign(activeArea(), next);
     renderArea();
     if (!drag) renderSheet();
   }
 
   function selectArea(index) {
+    photoError = '';
     currentSide().active = index;
     renderSide();
   }
+
+  function renderPhotoStatus() {
+    const area = activeArea();
+    const loading = pendingPhoto?.layout === currentSide() && pendingPhoto.area === area;
+    choosePhoto.disabled = loading;
+    choosePhoto.textContent = area?.artwork ? 'Заменить фото' : 'Добавить фото';
+    removePhoto.hidden = !area?.artwork;
+    photoStatus.classList.toggle('is-error', Boolean(photoError));
+    if (photoError) photoStatus.textContent = photoError;
+    else if (loading) photoStatus.textContent = 'Готовим фото для примерки…';
+    else if (area?.artwork) {
+      const { width, height } = area.artwork;
+      photoStatus.textContent = `Принт ${currentSide().active + 1} · ${width} × ${height} пикселей`;
+    } else photoStatus.textContent = '';
+  }
+
+  async function addPhoto(file) {
+    const request = { layout: currentSide(), area: activeArea() };
+    pendingPhoto = request;
+    photoError = '';
+    renderPhotoStatus();
+
+    try {
+      const artwork = await loadPrintPhoto(file);
+      if (pendingPhoto !== request) return;
+      const { layout } = request;
+      if (request.area && !layout.areas.includes(request.area)) return;
+      if (!layout.areas.length) layout.areas.push(createPresetPrintArea('A4', layout === sides.front ? 'front' : 'back'));
+      const target = request.area || layout.areas[layout.active];
+      target.artwork = artwork;
+    } catch (error) {
+      if (pendingPhoto === request && request.layout === currentSide() && request.area === activeArea()) {
+        photoError = error.message || 'Не удалось подготовить фото.';
+      }
+    } finally {
+      if (pendingPhoto === request) {
+        pendingPhoto = null;
+        if (photoError) renderPhotoStatus();
+        else renderSide();
+      }
+    }
+  }
+
+  choosePhoto.addEventListener('click', () => photoInput.click());
+  photoInput.addEventListener('change', () => {
+    const [file] = photoInput.files;
+    photoInput.value = '';
+    if (file) void addPhoto(file);
+  });
+  removePhoto.addEventListener('click', () => {
+    const area = activeArea();
+    if (pendingPhoto?.area === area) pendingPhoto = null;
+    delete area.artwork;
+    photoError = '';
+    renderSide();
+    choosePhoto.focus({ preventScroll: true });
+  });
+  svg.closest('.print-guide').addEventListener('paste', (event) => {
+    if (event.target.closest('input, textarea, [contenteditable="true"]')) return;
+    const file = [...event.clipboardData.files].find(item => item.type.startsWith('image/'));
+    if (!file) return;
+    event.preventDefault();
+    void addPhoto(file);
+  });
 
   printList.addEventListener('click', (event) => {
     const button = event.target.closest('[data-select-print]');
@@ -208,6 +289,7 @@ export function initPrintGuide(root = document) {
   });
   removeButton.addEventListener('click', () => {
     const layout = currentSide();
+    if (pendingPhoto?.area === activeArea()) pendingPhoto = null;
     layout.areas.splice(layout.active, 1);
     selectArea(Math.max(0, Math.min(layout.active, layout.areas.length - 1)));
     (printList.querySelector('[aria-pressed="true"]') || addButton).focus({ preventScroll: true });
@@ -216,6 +298,7 @@ export function initPrintGuide(root = document) {
   for (const button of root.querySelectorAll('[data-print-side]')) {
     button.addEventListener('click', () => {
       side = button.dataset.printSide;
+      photoError = '';
       renderSide();
     });
   }
@@ -306,7 +389,7 @@ export function initPrintGuide(root = document) {
     if (Object.values(fields).includes(document.activeElement)) document.activeElement.blur();
     if (target.dataset.pickPrint !== undefined) selectArea(Number(target.dataset.pickPrint));
     const corner = target.dataset.printResize || null;
-    drag = { pointerId: event.pointerId, origin: point(event), area: activeArea(), corner };
+    drag = { pointerId: event.pointerId, origin: point(event), area: { ...activeArea() }, corner };
     (corner ? target : hit).focus({ preventScroll: true });
     svg.setPointerCapture(event.pointerId);
     svg.classList.add('is-editing');

@@ -1,8 +1,8 @@
-import { studio } from './catalog.js';
+import { studio } from './catalog.js?v=20261212-print1';
 import { applicationMethods } from './methods.js';
-import { prepareProjectRequest, describePrintSelection } from './project.js?v=20261105-layout1';
+import { prepareProjectRequest, describePrintSelection } from './project.js?v=20261212-print1';
 import { bindPhoneInput } from './phone-input.js';
-import { createPrintSheetPng, createPrintSheetSvg, printSheetSource } from './print-sheet.js?v=20261105-layout1';
+import { createPrintSheetPng, createPrintSheetSvg, printSheetSource } from './print-sheet.js?v=20261212-print1';
 
 export function initProjectForm({ getPrintSelection } = {}) {
   const dialog = document.querySelector('#project-dialog');
@@ -87,6 +87,7 @@ export function initProjectForm({ getPrintSelection } = {}) {
     clearSheet();
     selection = trigger.dataset.projectSource === 'preview' ? getPrintSelection?.() ?? null : null;
     fields.method.value = selection?.methodId || '';
+    if (selection?.areas?.some(area => area.artwork)) fields.design.value = 'sketch';
     $('#project-print-summary').hidden = !selection;
     $('#project-print-summary').textContent = selection ? describePrintSelection(selection).join('\n') : '';
     $('#project-message').value = '';
@@ -135,9 +136,12 @@ export function initProjectForm({ getPrintSelection } = {}) {
       $('#project-message').value = request.text;
       const hasDraftLink = request.url.length <= 8000;
       $('#project-send').href = hasDraftLink ? request.url : chatUrl;
-      const intro = selection?.areas?.length
-        ? `Прикрепите схему к сообщению в чате @${studio.telegram}. После отправки менеджер свяжется с вами.`
-        : regularIntro;
+      let intro = regularIntro;
+      if (selection?.areas?.length) {
+        const hasPhoto = selection.areas.some(area => area.artwork);
+        const attachments = hasPhoto ? 'схему и оригиналы изображений' : 'схему';
+        intro = `Прикрепите ${attachments} в чате @${studio.telegram}. После отправки менеджер свяжется с вами.`;
+      }
       $('#project-ready-intro').textContent = intro + (hasDraftLink ? '' : ' Скопируйте текст запроса перед открытием чата.');
       $('#project-copy-status').textContent = '';
       showReady(true);
