@@ -1,6 +1,6 @@
 import { products, studio, formatPrice, getProductSizes } from './catalog.js?v=20261212-print1';
 import { prepareOrder, normalizePhone, normalizeTelegram } from './order.js?v=20261212-print1';
-import { initPrintGuide } from './print-guide.js?v=20261212-print1';
+import { initPrintGuide } from './print-guide.js?v=20261212-print2';
 import { startTypography } from './typography.js';
 import { bindPhoneInput } from './phone-input.js';
 import { initProjectForm } from './project-form.js?v=20261212-print1';

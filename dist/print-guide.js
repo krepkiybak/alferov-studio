@@ -16,7 +16,7 @@ import {
   resizePrintAreaFromCorner,
   shirtOutline,
 } from './print-layout.js?v=20261105-layout1';
-import { createPrintSheetSvg, printAreaGraphic, printPhotoGraphic, printSheetSource } from './print-sheet.js?v=20261212-print1';
+import { createPrintSheetSvg, photoFit, printAreaGraphic, printPhotoGraphic, printSheetSource } from './print-sheet.js?v=20261212-print1';
 import { loadPrintPhoto } from './print-photo.js?v=20261212-print1';
 
 export { printFormats, getPrintPreview, formatCentimetres } from './print-layout.js?v=20261105-layout1';
@@ -91,7 +91,7 @@ export function initPrintGuide(root = document) {
     setAttributes($('#print-area'), { ...shapeBounds, fill: color, stroke: color });
     $('#print-area').classList.toggle('has-photo', Boolean(area.artwork));
     if (area.artwork) {
-      setAttributes($(`#stage-photo-${number}`), { x, y, width, height });
+      setAttributes($(`#stage-photo-${number}`), { x, y, width, height, preserveAspectRatio: photoFit(area.shape) });
       setAttributes($(`#stage-photo-${number}-clip rect`), shapeBounds);
     }
     setAttributes(hit, {
