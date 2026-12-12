@@ -28,7 +28,6 @@ $('#product-grid').innerHTML = products.map((product) => {
   <article class="product-card">
     <button type="button" class="product-card-image" data-product="${product.id}" aria-label="Посмотреть ${product.name}">
       <img src="${cover.src}" alt="${photoAlt(product, cover.label)}" width="${cover.width}" height="${cover.height}" loading="lazy">
-      <span class="product-view-label">Смотреть фото</span>
     </button>
     <div class="product-card-text">
       <div class="product-title-row"><h3><button type="button" data-product="${product.id}">${product.name}</button></h3><span class="product-card-price">${formatPrice(product.price)}</span></div>
