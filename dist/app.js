@@ -11,9 +11,11 @@ const lightbox = $('#image-dialog');
 const galleryMain = $('#gallery-main');
 const galleryImage = $('#product-image');
 const galleryThumbs = $('#gallery-thumbs');
+const galleryButtons = galleryMain.querySelectorAll('[data-gallery-step]');
 const sizeOptions = $('#size-options');
 const photoAlt = (product, label) => `${product.type} «${product.name}». ${label}`;
 let selectedProduct;
+let galleryIndex = 0;
 let selectedSize = '';
 let selectedQuantity = 1;
 let lastTrigger;
@@ -73,6 +75,7 @@ $('#order-step .order-title').id = 'order-heading';
 $('#ready-step h2').id = 'ready-heading';
 
 function setGallery(index) {
+  galleryIndex = index;
   const photo = { ...selectedProduct.photos[0], ...selectedProduct.photos[index] };
   galleryMain.classList.toggle('detail', Boolean(photo.zoom));
   galleryMain.style.setProperty('--detail-position', photo.position || 'center');
@@ -87,6 +90,11 @@ function setGallery(index) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
+}
+
+function moveGallery(step) {
+  const count = selectedProduct.photos.length;
+  setGallery((galleryIndex + step + count) % count);
 }
 
 function openProduct(id, trigger) {
@@ -109,6 +117,7 @@ function openProduct(id, trigger) {
   setQuantity(1);
   $('#product-description').textContent = selectedProduct.description;
   const cover = selectedProduct.photos[0];
+  galleryButtons.forEach((button) => { button.hidden = selectedProduct.photos.length < 2; });
   galleryThumbs.style.setProperty('--photo-count', selectedProduct.photos.length);
   galleryThumbs.innerHTML = selectedProduct.photos.map((photo, index) => `
     <button class="gallery-thumb" type="button" data-view="${index}" aria-pressed="false">
@@ -151,6 +160,15 @@ sizeOptions.addEventListener('click', (event) => {
 galleryThumbs.addEventListener('click', (event) => {
   const button = event.target.closest('[data-view]');
   if (button) setGallery(Number(button.dataset.view));
+});
+galleryButtons.forEach((button) => {
+  button.addEventListener('click', () => moveGallery(Number(button.dataset.galleryStep)));
+});
+galleryMain.parentElement.addEventListener('keydown', (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  moveGallery(event.key === 'ArrowLeft' ? -1 : 1);
 });
 $('#size-help-toggle').addEventListener('click', () => {
   const open = $('#size-help').hidden;

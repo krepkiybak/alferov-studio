@@ -16,8 +16,8 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preload" as="font" href="assets/golos-cyrillic.woff2" type="font/woff2" crossorigin>
   <link rel="preload" as="image" href="assets/wizard-cat-shirt.webp">
-  <link rel="stylesheet" href="styles.css?v=20261212-print1">
-  <script type="module" src="app.js?v=20261212-print2"></script>
+  <link rel="stylesheet" href="styles.css?v=20261212-gallery1">
+  <script type="module" src="app.js?v=20261212-gallery1"></script>
 </head>
 <body>
   <a class="skip-link" href="#catalog">Перейти к каталогу</a>
@@ -357,8 +357,10 @@
       <div class="gallery-column">
         <div class="gallery-main" id="gallery-main">
           <img id="product-image" src="assets/wizard-cat-shirt.webp" alt="" width="1122" height="1402">
+          <button class="gallery-nav gallery-nav-prev" type="button" data-gallery-step="-1" aria-label="Предыдущая фотография" aria-controls="product-image" hidden><span class="gallery-nav-icon" aria-hidden="true"></span></button>
+          <button class="gallery-nav gallery-nav-next" type="button" data-gallery-step="1" aria-label="Следующая фотография" aria-controls="product-image" hidden><span class="gallery-nav-icon" aria-hidden="true"></span></button>
           <button class="gallery-expand" id="gallery-expand" type="button" aria-label="Открыть фотографию крупно">⤢</button>
-          <span class="gallery-label" id="gallery-label">Спереди</span>
+          <span class="gallery-label" id="gallery-label" role="status">Спереди</span>
         </div>
         <div class="gallery-thumbs" id="gallery-thumbs" role="group" aria-label="Фотографии товара"></div>
       </div>
