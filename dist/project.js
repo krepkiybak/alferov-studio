@@ -1,5 +1,5 @@
-import { studio } from './catalog.js';
-import { normalizePhone, normalizeTelegram } from './order.js';
+import { studio } from './catalog.js?v=20261212-print1';
+import { normalizePhone, normalizeTelegram } from './order.js?v=20261212-print1';
 import { applicationMethods } from './methods.js';
 import { formatCentimetres, getCustomPrintLayout, getPrintPreview, maxPrintsPerSide, printSideLabels } from './print-layout.js?v=20261105-layout1';
 
@@ -24,8 +24,9 @@ export function describePrintSelection(selection) {
       lines.push('', label);
       for (const [index, layout] of areas.entries()) {
         const size = `${formatCentimetres(layout.widthMm)} × ${formatCentimetres(layout.heightMm)} см`;
+        const artwork = layout.artwork ? `. Изображение: ${layout.artwork.width} × ${layout.artwork.height} пикселей` : '';
         lines.push(
-          `Принт ${index + 1}: ${size}, примерно ${layout.formatId}`,
+          `Принт ${index + 1}: ${size}, примерно ${layout.formatId}${artwork}`,
           `Центр: ${horizontalPosition(layout)}. От верха: ${formatCentimetres(layout.topMm)} см.`,
         );
       }

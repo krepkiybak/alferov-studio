@@ -1,4 +1,4 @@
-import { products, studio, formatPrice } from './catalog.js?v=20261111-cat1';
+import { products, studio, formatPrice, getProductSizes } from './catalog.js?v=20261212-print1';
 
 export function formatPhone(raw) {
   const value = String(raw).trim();
@@ -32,8 +32,9 @@ export function normalizeTelegram(raw) {
 
 export function prepareOrder({ productId, size, quantity = 1, phone, telegram, comment = '' }) {
   const product = products.find((item) => item.id === productId);
-  if (!product) throw new Error('Выберите футболку из каталога.');
-  if (!studio.sizes.includes(size)) throw new Error('Пожалуйста, выберите размер.');
+  if (!product) throw new Error('Выберите модель из каталога.');
+  const sizes = getProductSizes(product);
+  if (sizes.length && !sizes.includes(size)) throw new Error('Пожалуйста, выберите размер.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > studio.maxQuantity) throw new Error(`Укажите количество от 1 до ${studio.maxQuantity}.`);
   const normalizedPhone = normalizePhone(phone);
   if (!normalizedPhone) throw new Error('Проверьте номер телефона. Например: +7 999 123-45-67.');
@@ -41,13 +42,19 @@ export function prepareOrder({ productId, size, quantity = 1, phone, telegram, c
   if (!normalizedTelegram) throw new Error('Укажите ник в Telegram: от 5 до 32 латинских букв, цифр или знаков _.');
   const lines = [
     `Здравствуйте, Игорь! Хочу оформить заказ ${studio.name}.`, '',
-    `Модель: ${product.name}`, `Цвет: ${product.color}`, `Размер: ${size}`,
-    `Количество: ${quantity} шт.`, `Цена за штуку: ${formatPrice(product.price)}`,
-    `Итого: ${formatPrice(product.price * quantity)}`, '',
-    `Телефон: ${normalizedPhone}`, `Telegram: ${normalizedTelegram}`,
+    `Модель: ${product.name}`, `Цвет: ${product.color}`,
+    `Размер: ${sizes.length ? size : 'уточнить'}`, `Количество: ${quantity} шт.`,
   ];
+  if (product.price === null) {
+    lines.push('Цена: по запросу');
+  } else {
+    lines.push(`Цена за штуку: ${formatPrice(product.price)}`, `Итого: ${formatPrice(product.price * quantity)}`);
+  }
+  lines.push('', `Телефон: ${normalizedPhone}`, `Telegram: ${normalizedTelegram}`);
   if (comment.trim()) lines.push(`Комментарий: ${comment.trim().slice(0, 500)}`);
-  lines.push('', 'Прошу подтвердить заказ и обсудить доставку.');
+  lines.push('', product.price === null
+    ? 'Подскажите, пожалуйста, цену и доступные размеры.'
+    : 'Прошу подтвердить заказ и обсудить доставку.');
   const text = lines.join('\n');
   return { text, url: `https://t.me/${studio.telegram}?text=${encodeURIComponent(text)}` };
 }
